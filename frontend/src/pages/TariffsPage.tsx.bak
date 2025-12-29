@@ -1,0 +1,87 @@
+import { Link } from 'react-router-dom';
+
+export default function TariffsPage() {
+  const tariffs = [
+    {
+      name: 'Старт',
+      yearPrice: 3840,
+      yearTokens: 12500,
+      monthPrice: 350,
+      monthTokens: 1000,
+      tokenPrice: '0,35',
+      color: 'gray'
+    },
+    {
+      name: 'Базовый',
+      yearPrice: 9300,
+      yearTokens: 32000,
+      monthPrice: 850,
+      monthTokens: 2500,
+      tokenPrice: '0,34',
+      color: 'blue'
+    },
+    {
+      name: 'Продвинутый',
+      yearPrice: 21600,
+      yearTokens: 75000,
+      monthPrice: 1980,
+      monthTokens: 6000,
+      tokenPrice: '0,33',
+      popular: true,
+      color: 'purple'
+    },
+    {
+      name: 'Элитный',
+      yearPrice: 67200,
+      yearTokens: 250000,
+      monthPrice: 6400,
+      monthTokens: 20000,
+      tokenPrice: '0,32',
+      color: 'yellow'
+    }
+  ];
+
+  return (
+    <div className="min-h-screen bg-gray-900 text-white py-12 px-4">
+      <div className="max-w-7xl mx-auto">
+        <Link to="/" className="text-blue-400 hover:underline mb-8 inline-block">← На главную</Link>
+        
+        <h1 className="text-4xl font-bold mb-4 text-center">Тарифы</h1>
+        <p className="text-center text-gray-400 mb-12">Выберите подходящий тариф. Оплатите год сразу — получите больше токенов!</p>
+
+        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {tariffs.map((t) => (
+            <div key={t.name} className={`bg-gray-800 rounded-xl p-6 border ${t.popular ? 'border-2 border-purple-500' : 'border-gray-700'} relative`}>
+              {t.popular && <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-purple-500 px-3 py-1 rounded-full text-sm">Популярный</span>}
+              
+              <h3 className="text-2xl font-bold mb-4">{t.name}</h3>
+              
+              <div className="bg-gray-700/50 rounded-lg p-4 mb-4">
+                <p className="text-sm text-gray-400 mb-1">Годовой тариф</p>
+                <p className="text-2xl font-bold text-green-400">{t.yearPrice.toLocaleString()} ₽</p>
+                <p className="text-sm text-gray-300">{t.yearTokens.toLocaleString()} токенов за год</p>
+                <p className="text-xs text-green-400 mt-1">~{Math.round(t.yearTokens/12).toLocaleString()} токенов/мес</p>
+              </div>
+              
+              <div className="bg-gray-700/30 rounded-lg p-4 mb-4">
+                <p className="text-sm text-gray-400 mb-1">Ежемесячно</p>
+                <p className="text-xl font-bold">{t.monthPrice.toLocaleString()} ₽<span className="text-sm text-gray-400">/мес</span></p>
+                <p className="text-sm text-gray-300">{t.monthTokens.toLocaleString()} токенов</p>
+              </div>
+
+              <p className="text-center text-sm text-gray-400 mb-4">Цена токена: {t.tokenPrice} ₽</p>
+
+              <Link to="/register" className="block w-full py-2 bg-purple-600 hover:bg-purple-700 rounded-lg text-center transition-colors">
+                Выбрать
+              </Link>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-12 text-center text-gray-400">
+          <p>Вопросы? Напишите нам: <a href="https://t.me/moy_ai_ru" className="text-blue-400 hover:underline">@moy_ai_ru</a> или <a href="mailto:info@moy-ai.ru" className="text-blue-400 hover:underline">info@moy-ai.ru</a></p>
+        </div>
+      </div>
+    </div>
+  );
+}

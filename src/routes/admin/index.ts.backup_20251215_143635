@@ -1,0 +1,26 @@
+import { Elysia, t } from 'elysia';
+import { jwt } from '@elysiajs/jwt';
+import { bearer } from '@elysiajs/bearer';
+import { env } from '../../shared/config/env';
+import { validateUser } from '../../features/auth/service';
+import {
+  getAllUsers,
+  disableUser,
+  enableUser,
+  addCredits,
+} from '../../entities/user/repository';
+import {
+  getAllVideoTasks,
+  findVideoTaskById,
+  updateVideoTaskStatus,
+  completeVideoTask,
+  incrementRetryCount,
+} from '../../entities/video-task/repository';
+import { createAdminLog } from '../../entities/admin-log/repository';
+import { queueVideoGeneration } from '../../features/video-queue/queue';
+import {
+  UnauthorizedError,
+  ForbiddenError,
+  NotFoundError,
+} from '../../shared/lib/errors';
+// Admin auth middleware

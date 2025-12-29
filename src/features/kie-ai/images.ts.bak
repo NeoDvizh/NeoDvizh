@@ -1,0 +1,282 @@
+/**
+ * KIE AI Image Generation Module
+ */
+
+const KIE_API_BASE = 'https://api.kie.ai/api/v1';
+const JOBS_ENDPOINT = `${KIE_API_BASE}/jobs`;
+
+// Types
+export type ImageModel = 
+  | 'bytedance/seedream-v4-text-to-image'
+  | 'flux-2/pro-text-to-image'
+  | 'google/imagen4'
+  | 'google/imagen4-ultra'
+  | 'google/imagen4-fast'
+  | 'grok-imagine/text-to-image'
+  | 'qwen/text-to-image'
+  | 'flux-2/pro-image-to-image'
+  | 'bytedance/seedream-v4-edit'
+  | 'topaz/image-upscale'
+  | 'recraft/crisp-upscale'
+  | 'grok-imagine/upscale'
+  | 'recraft/remove-background';
+
+export type AspectRatio = '1:1' | '4:3' | '3:4' | '16:9' | '9:16' | '3:2' | '2:3' | 'auto';
+export type SeedreamImageSize = 'square' | 'square_hd' | 'portrait_4_3' | 'portrait_3_2' | 'portrait_16_9' | 'landscape_4_3' | 'landscape_3_2' | 'landscape_16_9' | 'landscape_21_9';
+export type ImageResolution = '1K' | '2K' | '4K';
+export type UpscaleFactor = '1' | '2' | '4' | '8';
+
+export interface ImageTaskResponse {
+  code: number;
+  msg: string;
+  data: { taskId: string };
+}
+
+export interface ImageTaskStatusResponse {
+  code: number;
+  msg: string;
+  data: {
+    taskId: string;
+    model: string;
+    state: string;
+    param?: string;
+    resultJson?: string;
+    failCode?: string | null;
+    failMsg?: string | null;
+    costTime?: number;
+    completeTime?: number;
+    createTime?: number;
+  };
+}
+
+export interface TextToImageOptions {
+  prompt: string;
+  model?: ImageModel;
+  aspectRatio?: AspectRatio;
+  imageSize?: SeedreamImageSize;
+  resolution?: ImageResolution;
+  numImages?: number;
+  negativePrompt?: string;
+  seed?: number;
+  callbackUrl?: string;
+}
+
+export interface ImageToImageOptions {
+  prompt: string;
+  imageUrls: string[];
+  model?: 'flux-2/pro-image-to-image' | 'bytedance/seedream-v4-edit';
+  aspectRatio?: AspectRatio;
+  imageSize?: SeedreamImageSize;
+  resolution?: ImageResolution;
+  maxImages?: number;
+  seed?: number;
+  callbackUrl?: string;
+}
+
+export interface UpscaleOptions {
+  imageUrl: string;
+  model?: 'topaz/image-upscale' | 'recraft/crisp-upscale' | 'grok-imagine/upscale';
+  upscaleFactor?: UpscaleFactor;
+  callbackUrl?: string;
+}
+
+export interface RemoveBackgroundOptions {
+  imageUrl: string;
+  callbackUrl?: string;
+}
+
+export interface ImageTaskResult {
+  status: 'generating' | 'completed' | 'failed';
+  imageUrls?: string[];
+  error?: string;
+}
+
+function getApiKey(): string {
+  const apiKey = process.env.KIE_AI_API_KEY;
+  if (!apiKey) throw new Error('KIE_AI_API_KEY environment variable is not set');
+  return apiKey;
+}
+
+async function makeRequest<T>(endpoint: string, body: Record<string, any>): Promise<T> {
+  const response = await fetch(`${JOBS_ENDPOINT}${endpoint}`, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${getApiKey()}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`KIE API error: ${response.status} - ${errorText}`);
+  }
+  return response.json();
+}
+
+async function getTaskStatusFromApi(taskId: string): Promise<ImageTaskStatusResponse> {
+  const response = await fetch(`${JOBS_ENDPOINT}/recordInfo?taskId=${taskId}`, {
+    method: 'GET',
+    headers: { 'Authorization': `Bearer ${getApiKey()}` },
+  });
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`KIE API error: ${response.status} - ${errorText}`);
+  }
+  return response.json();
+}
+
+export async function createTextToImageTask(options: TextToImageOptions): Promise<ImageTaskResponse> {
+  const model = options.model || 'bytedance/seedream-v4-text-to-image';
+  let input: Record<string, any> = { prompt: options.prompt };
+
+  switch (model) {
+    case 'bytedance/seedream-v4-text-to-image':
+      input = {
+        prompt: options.prompt,
+        image_size: options.imageSize || 'square_hd',
+        image_resolution: options.resolution || '1K',
+        max_images: options.numImages || 1,
+        ...(options.seed && { seed: options.seed }),
+      };
+      break;
+    case 'flux-2/pro-text-to-image':
+      input = {
+        prompt: options.prompt,
+        aspect_ratio: options.aspectRatio || '1:1',
+        resolution: options.resolution || '1K',
+      };
+      break;
+    case 'google/imagen4':
+    case 'google/imagen4-ultra':
+    case 'google/imagen4-fast':
+      input = {
+        prompt: options.prompt,
+        aspect_ratio: options.aspectRatio || '1:1',
+        num_images: options.numImages || 1,
+        ...(options.negativePrompt && { negative_prompt: options.negativePrompt }),
+        ...(options.seed && { seed: String(options.seed) }),
+      };
+      break;
+    case 'grok-imagine/text-to-image':
+      input = { prompt: options.prompt, aspect_ratio: options.aspectRatio || '1:1' };
+      break;
+    case 'qwen/text-to-image':
+      input = {
+        prompt: options.prompt,
+        image_size: options.imageSize || 'square_hd',
+        num_inference_steps: 30,
+        guidance_scale: 2.5,
+        output_format: 'png',
+        ...(options.negativePrompt && { negative_prompt: options.negativePrompt }),
+        ...(options.seed && { seed: options.seed }),
+      };
+      break;
+  }
+
+  const body: Record<string, any> = { model, input };
+  if (options.callbackUrl) body.callBackUrl = options.callbackUrl;
+  return makeRequest<ImageTaskResponse>('/createTask', body);
+}
+
+export async function createImageToImageTask(options: ImageToImageOptions): Promise<ImageTaskResponse> {
+  const model = options.model || 'flux-2/pro-image-to-image';
+  let input: Record<string, any>;
+
+  switch (model) {
+    case 'flux-2/pro-image-to-image':
+      input = {
+        prompt: options.prompt,
+        input_urls: options.imageUrls,
+        aspect_ratio: options.aspectRatio || '1:1',
+        resolution: options.resolution || '1K',
+      };
+      break;
+    case 'bytedance/seedream-v4-edit':
+      input = {
+        prompt: options.prompt,
+        image_urls: options.imageUrls,
+        image_size: options.imageSize || 'square_hd',
+        image_resolution: options.resolution || '1K',
+        max_images: options.maxImages || 1,
+        ...(options.seed && { seed: options.seed }),
+      };
+      break;
+    default:
+      throw new Error(`Unsupported model: ${model}`);
+  }
+
+  const body: Record<string, any> = { model, input };
+  if (options.callbackUrl) body.callBackUrl = options.callbackUrl;
+  return makeRequest<ImageTaskResponse>('/createTask', body);
+}
+
+export async function createUpscaleTask(options: UpscaleOptions): Promise<ImageTaskResponse> {
+  const model = options.model || 'topaz/image-upscale';
+  let input: Record<string, any>;
+
+  switch (model) {
+    case 'topaz/image-upscale':
+      input = { image_url: options.imageUrl, upscale_factor: options.upscaleFactor || '2' };
+      break;
+    case 'recraft/crisp-upscale':
+    case 'grok-imagine/upscale':
+      input = { image: options.imageUrl };
+      break;
+    default:
+      throw new Error(`Unsupported model: ${model}`);
+  }
+
+  const body: Record<string, any> = { model, input };
+  if (options.callbackUrl) body.callBackUrl = options.callbackUrl;
+  return makeRequest<ImageTaskResponse>('/createTask', body);
+}
+
+export async function createRemoveBackgroundTask(options: RemoveBackgroundOptions): Promise<ImageTaskResponse> {
+  const body: Record<string, any> = {
+    model: 'recraft/remove-background',
+    input: { image: options.imageUrl },
+  };
+  if (options.callbackUrl) body.callBackUrl = options.callbackUrl;
+  return makeRequest<ImageTaskResponse>('/createTask', body);
+}
+
+export async function getImageTaskStatus(taskId: string): Promise<ImageTaskResult> {
+  const response = await getTaskStatusFromApi(taskId);
+  if (response.code !== 200) return { status: 'failed', error: response.msg };
+
+  const { data } = response;
+  const state = data.state?.toLowerCase();
+
+  if (state === 'success' || state === 'completed') {
+    const imageUrls: string[] = [];
+    if (data.resultJson) {
+      try {
+        const result = JSON.parse(data.resultJson);
+        if (result.resultUrls) imageUrls.push(...result.resultUrls);
+      } catch {}
+    }
+    return { status: 'completed', imageUrls };
+  }
+
+  if (state === 'fail' || state === 'failed' || state === 'error') {
+    return { status: 'failed', error: data.failMsg || 'Image generation failed' };
+  }
+
+  return { status: 'generating' };
+}
+
+export async function waitForImageTaskCompletion(
+  taskId: string,
+  options: { pollingInterval?: number; timeout?: number } = {}
+): Promise<ImageTaskResult> {
+  const pollingInterval = options.pollingInterval || 5000;
+  const timeout = options.timeout || 300000;
+  const startTime = Date.now();
+
+  while (true) {
+    const result = await getImageTaskStatus(taskId);
+    if (result.status === 'completed' || result.status === 'failed') return result;
+    if (Date.now() - startTime > timeout) return { status: 'failed', error: 'Task timeout' };
+    await new Promise(resolve => setTimeout(resolve, pollingInterval));
+  }
+}

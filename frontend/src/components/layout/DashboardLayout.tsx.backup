@@ -1,0 +1,275 @@
+import { useEffect, useState } from 'react';
+import { useNavigate, Outlet, Link, useLocation } from 'react-router-dom';
+import { Video, LogOut, ImageIcon, User, Settings, LayoutDashboard, Menu, X, Plus, Maximize2, Eraser, Shield } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useAuthStore } from '@/stores/auth';
+
+export function DashboardLayout() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user, isAuthenticated, logout, fetchUser } = useAuthStore();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      navigate('/login');
+    } else {
+      fetchUser();
+    }
+  }, [isAuthenticated, navigate, fetchUser]);
+
+  // Close mobile menu on route change
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  // Prevent body scroll when mobile menu is open
+  useEffect(() => {
+    if (isMobileMenuOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isMobileMenuOpen]);
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
+  };
+
+  if (!user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+
+  const navItems = [
+    { to: '/dashboard', icon: LayoutDashboard, label: 'Главная' },
+    { to: '/dashboard/videos/create', icon: Video, label: 'Создать видео' },
+    { to: '/dashboard/images/create', icon: ImageIcon, label: 'Изображения' },
+    { to: '/dashboard/tools/upscaler', icon: Maximize2, label: 'Upscaler' },
+    { to: '/dashboard/tools/watermark', icon: Eraser, label: 'Watermark' },
+    { to: '/dashboard/profile', icon: User, label: 'Профиль' },
+    { to: '/dashboard/settings', icon: Settings, label: 'Настройки' },
+  ];
+
+  const adminItems = (user?.role === 'admin' || user?.role === 'superadmin') ? [
+    { to: '/dashboard/admin/providers', icon: Shield, label: 'Провайдеры' },
+  ] : [];
+
+  const allNavItems = [...navItems, ...adminItems
+  ];
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Desktop Sidebar */}
+      <aside className="fixed left-0 top-0 z-40 h-screen w-64 border-r bg-card hidden lg:block">
+        <div className="flex h-full flex-col">
+          <div className="flex h-16 items-center border-b px-6">
+            <Link to="/dashboard">
+            <span className="text-xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent">
+              MoyAI
+            </span>
+            </Link>
+          </div>
+
+          <nav className="flex-1 space-y-1 p-4">
+            {allNavItems.map((item) => (
+              <NavLink key={item.to} to={item.to} icon={<item.icon size={20} />}>
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+
+          <div className="border-t p-4">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
+                <User size={20} className="text-primary" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium truncate">{user.name || user.email}</p>
+                <p className="text-xs text-muted-foreground">{user.credits} кредитов</p>
+              </div>
+            </div>
+            <Button variant="outline" className="w-full" onClick={handleLogout}>
+              <LogOut size={16} className="mr-2" />
+              Выйти
+            </Button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile Header */}
+      <header className="fixed top-0 left-0 right-0 z-50 h-14 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 lg:hidden">
+        <div className="flex h-full items-center justify-between px-4">
+            <Link to="/dashboard">
+
+          <span className="text-lg font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent">
+            MoyAI
+          </span>
+          </Link>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground bg-muted px-2 py-1 rounded-full">
+              {user.credits} кр.
+            </span>
+            <Button 
+              variant="ghost" 
+              size="icon" 
+              className="h-10 w-10"
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            >
+              {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile Menu Overlay */}
+      {isMobileMenuOpen && (
+        <div 
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+          onClick={() => setIsMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Mobile Menu Slide-out */}
+      <div className={`fixed top-14 right-0 z-50 h-[calc(100vh-3.5rem)] w-72 bg-background border-l transform transition-transform duration-300 ease-in-out lg:hidden ${isMobileMenuOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+        <div className="flex flex-col h-full">
+          <nav className="flex-1 p-4 space-y-2">
+            {allNavItems.map((item) => (
+              <MobileNavLink 
+                key={item.to} 
+                to={item.to} 
+                icon={<item.icon size={22} />}
+                isActive={location.pathname === item.to || (item.to !== '/dashboard' && location.pathname.startsWith(item.to))}
+              >
+                {item.label}
+              </MobileNavLink>
+            ))}
+          </nav>
+          
+          <div className="border-t p-4 space-y-3">
+            <div className="flex items-center gap-3 p-2 rounded-lg bg-muted/50">
+              <div className="h-10 w-10 rounded-full bg-gradient-to-br from-purple-500 to-indigo-500 flex items-center justify-center text-white font-medium">
+                {(user.name || user.email).charAt(0).toUpperCase()}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium truncate">{user.name || user.email}</p>
+                <p className="text-xs text-muted-foreground">{user.email}</p>
+              </div>
+            </div>
+            <Button variant="outline" className="w-full h-12" onClick={handleLogout}>
+              <LogOut size={18} className="mr-2" />
+              Выйти из аккаунта
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Bottom Navigation */}
+      <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-background backdrop-blur-none lg:hidden" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <div className="flex items-center justify-around h-16 relative">
+          {/* Left nav items */}
+          <Link
+            to="/dashboard"
+            className={`flex flex-col items-center justify-center flex-1 h-full transition-colors ${
+              location.pathname === '/dashboard' ? 'text-primary' : 'text-muted-foreground'
+            }`}
+          >
+            <LayoutDashboard size={20} />
+            <span className="text-[10px] mt-1 font-medium">Главная</span>
+          </Link>
+          
+          <Link
+            to="/dashboard/tools/upscaler"
+            className={`flex flex-col items-center justify-center flex-1 h-full transition-colors ${
+              location.pathname.startsWith('/dashboard/tools/upscaler') ? 'text-primary' : 'text-muted-foreground'
+            }`}
+          >
+            <Maximize2 size={20} />
+            <span className="text-[10px] mt-1 font-medium">Upscaler</span>
+          </Link>
+
+          {/* Center Plus Button - absolutely positioned */}
+          <Link
+            to="/dashboard/videos/create"
+            className="absolute left-1/2 -translate-x-1/2 -top-6 z-10 flex items-center justify-center h-14 w-14 rounded-full bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-lg shadow-purple-500/30 hover:shadow-purple-500/50 transition-shadow"
+          >
+            <Plus size={28} strokeWidth={2.5} />
+          </Link>
+
+          {/* Spacer for center button */}
+          <div className="flex-1" />
+
+          {/* Right nav items */}
+          <Link
+            to="/dashboard/tools/watermark"
+            className={`flex flex-col items-center justify-center flex-1 h-full transition-colors ${
+              location.pathname.startsWith('/dashboard/tools/watermark') ? 'text-primary' : 'text-muted-foreground'
+            }`}
+          >
+            <Eraser size={20} />
+            <span className="text-[10px] mt-1 font-medium">Watermark</span>
+          </Link>
+
+          <Link
+            to="/dashboard/profile"
+            className={`flex flex-col items-center justify-center flex-1 h-full transition-colors ${
+              location.pathname.startsWith('/dashboard/profile') ? 'text-primary' : 'text-muted-foreground'
+            }`}
+          >
+            <User size={20} />
+            <span className="text-[10px] mt-1 font-medium">Профиль</span>
+          </Link>
+        </div>
+      </nav>
+
+      {/* Main Content */}
+      <main className="lg:ml-64 min-h-screen pt-14 pb-28 lg:pt-0 lg:pb-0">
+        <div className="mx-auto max-w-7xl px-4 py-4 sm:py-6 lg:px-8 lg:py-8 xl:px-12">
+          <Outlet />
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function NavLink({ to, icon, children }: { to: string; icon: React.ReactNode; children: React.ReactNode }) {
+  const location = useLocation();
+  const isActive = location.pathname === to || (to !== '/dashboard' && location.pathname.startsWith(to));
+  
+  return (
+    <Link
+      to={to}
+      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
+        isActive
+          ? 'bg-primary text-primary-foreground'
+          : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+      }`}
+    >
+      {icon}
+      {children}
+    </Link>
+  );
+}
+
+function MobileNavLink({ to, icon, children, isActive }: { to: string; icon: React.ReactNode; children: React.ReactNode; isActive: boolean }) {
+  return (
+    <Link
+      to={to}
+      className={`flex items-center gap-4 rounded-xl px-4 py-3.5 text-base font-medium transition-all active:scale-[0.98] ${
+        isActive
+          ? 'bg-primary text-primary-foreground'
+          : 'text-foreground hover:bg-muted active:bg-muted'
+      }`}
+    >
+      {icon}
+      {children}
+    </Link>
+  );
+}

@@ -1,0 +1,65 @@
+import { Elysia, t } from 'elysia';
+import { getAllPromoCodes, createPromoCode, deletePromoCode, updatePromoCode } from '../../entities/promo-code/repository';
+import { db } from '../../shared/lib/database';
+import { tariffs } from '../../entities/user/schema';
+import { eq } from 'drizzle-orm';
+
+export const promocodesRoutes = new Elysia({ prefix: '/promocodes' })
+  .get('/', async () => {
+    const promos = await getAllPromoCodes();
+    // Получаем названия тарифов
+    const allTariffs = await db.select().from(tariffs);
+    const tariffMap = Object.fromEntries(allTariffs.map(t => [t.id, t.name]));
+    
+    return {
+      success: true,
+      data: promos.map(p => ({
+        id: p.id,
+        code: p.code,
+        type: p.type,
+        value: p.value,
+        discountType: p.discountType,
+        tariffId: p.tariffId,
+        tariffName: p.tariffId ? tariffMap[p.tariffId] : null,
+        usageLimit: p.maxUses,
+        usedCount: p.currentUses || 0,
+        expiresAt: p.validUntil?.toISOString() || null,
+        isActive: p.isActive,
+        createdAt: p.createdAt?.toISOString(),
+      }))
+    };
+  })
+  .post('/', async ({ body }) => {
+    const promo = await createPromoCode({
+      code: body.code.toUpperCase(),
+      type: body.type,
+      value: body.value,
+      discountType: body.type === 'discount' ? 'percent' : null,
+      tariffId: body.tariffId || null,
+      maxUses: body.usageLimit || null,
+      validUntil: body.expiresAt ? new Date(body.expiresAt) : null,
+    });
+    return { success: true, data: promo };
+  }, {
+    body: t.Object({
+      code: t.String(),
+      type: t.Union([t.Literal('bonus_tokens'), t.Literal('discount')]),
+      value: t.Number(),
+      tariffId: t.Optional(t.Nullable(t.String())),
+      usageLimit: t.Optional(t.Nullable(t.Number())),
+      expiresAt: t.Optional(t.Nullable(t.String())),
+    })
+  })
+  .patch('/:id', async ({ params, body }) => {
+    const promo = await updatePromoCode(params.id, body);
+    return { success: true, data: promo };
+  }, {
+    body: t.Object({
+      isActive: t.Optional(t.Boolean()),
+      validUntil: t.Optional(t.Nullable(t.String())),
+    })
+  })
+  .delete('/:id', async ({ params }) => {
+    await deletePromoCode(params.id);
+    return { success: true };
+  });

@@ -1,0 +1,316 @@
+import { Elysia, t } from 'elysia';
+import { env } from '../../../shared/config/env';
+import { validateUser } from '../../../features/auth/service';
+import {
+  getAllProviders,
+  createProvider,
+  updateProvider,
+  deleteProvider,
+  findProviderById,
+  findProviderByName,
+} from '../../../entities/providers/repository';
+import {
+  getAllModels,
+  createModel,
+  updateModel,
+  deleteModel,
+  findModelById,
+} from '../../../entities/providers/repository';
+import {
+  getProviderTransactions,
+  createTransaction,
+  getGenerationLogs,
+  getProviderStats,
+} from '../../../entities/providers/repository';
+import {
+  UnauthorizedError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from '../../../shared/lib/errors';
+
+// Schema definitions
+const createProviderSchema = t.Object({
+  name: t.String({ minLength: 1, maxLength: 255 }),
+  displayName: t.String({ minLength: 1, maxLength: 255 }),
+  apiKey: t.String({ minLength: 1 }),
+  apiSecretKey: t.Optional(t.String()),
+  baseUrl: t.String({ minLength: 1 }),
+  isActive: t.Optional(t.Boolean()),
+  priority: t.Optional(t.Number({ minimum: 1, maximum: 1000 })),
+  rateLimitPerMinute: t.Optional(t.Number({ minimum: 1 })),
+  rateLimitPerDay: t.Optional(t.Number({ minimum: 1 })),
+});
+
+const updateProviderSchema = t.Partial(createProviderSchema);
+
+const createModelSchema = t.Object({
+  providerId: t.String(),
+  modelName: t.String({ minLength: 1, maxLength: 255 }),
+  modelType: t.Union([t.Literal('video'), t.Literal('image'), t.Literal('audio')]),
+  isActive: t.Optional(t.Boolean()),
+  pricePerToken: t.Optional(t.Number({ minimum: 0 })),
+  pricePerRequest: t.Optional(t.Number({ minimum: 0 })),
+  maxTokensPerRequest: t.Optional(t.Number({ minimum: 1 })),
+  description: t.Optional(t.String()),
+});
+
+const updateModelSchema = t.Partial(createModelSchema);
+
+const createTransactionSchema = t.Object({
+  providerId: t.String(),
+  transactionType: t.Union([t.Literal('purchase'), t.Literal('refund'), t.Literal('chargeback')]),
+  amount: t.Number({ minimum: 0 }),
+  currency: t.Optional(t.String({ length: 3 })),
+  description: t.Optional(t.String()),
+  referenceId: t.Optional(t.String()),
+  metadata: t.Optional(t.Any()),
+});
+
+export function providersRoutes(app: Elysia) {
+  return app
+    // === PROVIDERS CRUD ===
+    .get('/admin/providers', async ({ request }) => {
+      const authHeader = request.headers.get('authorization');
+      if (!authHeader) throw new UnauthorizedError('Missing authorization');
+      
+      const token = authHeader.replace('Bearer ', '');
+      const payload = await validateUser({ token } as any);
+      
+      if (payload.role !== 'admin' && payload.role !== 'superadmin') {
+        throw new ForbiddenError('Insufficient permissions');
+      }
+      
+      const providers = await getAllProviders();
+      return { providers };
+    })
+    
+    .post('/admin/providers', async ({ request, body }) => {
+      const authHeader = request.headers.get('authorization');
+      if (!authHeader) throw new UnauthorizedError('Missing authorization');
+      
+      const token = authHeader.replace('Bearer ', '');
+      const payload = await validateUser({ token } as any);
+      
+      if (payload.role !== 'admin' && payload.role !== 'superadmin') {
+        throw new ForbiddenError('Insufficient permissions');
+      }
+      
+      const validated = createProviderSchema.parse(body);
+      const existing = await findProviderByName(validated.name);
+      if (existing) {
+        throw new ValidationError('Provider with this name already exists');
+      }
+      
+      const provider = await createProvider(validated);
+      return { provider, message: 'Provider created successfully' };
+    })
+    
+    .get('/admin/providers/:id', async ({ request, params }) => {
+      const authHeader = request.headers.get('authorization');
+      if (!authHeader) throw new UnauthorizedError('Missing authorization');
+      
+      const token = authHeader.replace('Bearer ', '');
+      const payload = await validateUser({ token } as any);
+      
+      if (payload.role !== 'admin' && payload.role !== 'superadmin') {
+        throw new ForbiddenError('Insufficient permissions');
+      }
+      
+      const provider = await findProviderById(params.id);
+      if (!provider) {
+        throw new NotFoundError('Provider not found');
+      }
+      
+      return { provider };
+    })
+    
+    .put('/admin/providers/:id', async ({ request, params, body }) => {
+      const authHeader = request.headers.get('authorization');
+      if (!authHeader) throw new UnauthorizedError('Missing authorization');
+      
+      const token = authHeader.replace('Bearer ', '');
+      const payload = await validateUser({ token } as any);
+      
+      if (payload.role !== 'admin' && payload.role !== 'superadmin') {
+        throw new ForbiddenError('Insufficient permissions');
+      }
+      
+      const validated = updateProviderSchema.parse(body);
+      const existing = await findProviderById(params.id);
+      if (!existing) {
+        throw new NotFoundError('Provider not found');
+      }
+      
+      if (validated.name && validated.name !== existing.name) {
+        const nameExists = await findProviderByName(validated.name);
+        if (nameExists) {
+          throw new ValidationError('Provider with this name already exists');
+        }
+      }
+      
+      const provider = await updateProvider(params.id, validated);
+      return { provider, message: 'Provider updated successfully' };
+    })
+    
+    .delete('/admin/providers/:id', async ({ request, params }) => {
+      const authHeader = request.headers.get('authorization');
+      if (!authHeader) throw new UnauthorizedError('Missing authorization');
+      
+      const token = authHeader.replace('Bearer ', '');
+      const payload = await validateUser({ token } as any);
+      
+      if (payload.role !== 'admin' && payload.role !== 'superadmin') {
+        throw new ForbiddenError('Insufficient permissions');
+      }
+      
+      const existing = await findProviderById(params.id);
+      if (!existing) {
+        throw new NotFoundError('Provider not found');
+      }
+      
+      await deleteProvider(params.id);
+      return { message: 'Provider deleted successfully' };
+    });
+}
+
+export function modelsRoutes(app: Elysia) {
+  return app
+    .get('/admin/models', async ({ request }) => {
+      const authHeader = request.headers.get('authorization');
+      if (!authHeader) throw new UnauthorizedError('Missing authorization');
+      
+      const token = authHeader.replace('Bearer ', '');
+      const payload = await validateUser({ token } as any);
+      
+      if (payload.role !== 'admin' && payload.role !== 'superadmin') {
+        throw new ForbiddenError('Insufficient permissions');
+      }
+      
+      const models = await getAllModels();
+      return { models };
+    })
+    
+    .post('/admin/models', async ({ request, body }) => {
+      const authHeader = request.headers.get('authorization');
+      if (!authHeader) throw new UnauthorizedError('Missing authorization');
+      
+      const token = authHeader.replace('Bearer ', '');
+      const payload = await validateUser({ token } as any);
+      
+      if (payload.role !== 'admin' && payload.role !== 'superadmin') {
+        throw new ForbiddenError('Insufficient permissions');
+      }
+      
+      const validated = createModelSchema.parse(body);
+      const model = await createModel(validated);
+      return { model, message: 'Model created successfully' };
+    })
+    
+    .put('/admin/models/:id', async ({ request, params, body }) => {
+      const authHeader = request.headers.get('authorization');
+      if (!authHeader) throw new UnauthorizedError('Missing authorization');
+      
+      const token = authHeader.replace('Bearer ', '');
+      const payload = await validateUser({ token } as any);
+      
+      if (payload.role !== 'admin' && payload.role !== 'superadmin') {
+        throw new ForbiddenError('Insufficient permissions');
+      }
+      
+      const validated = updateModelSchema.parse(body);
+      const model = await updateModel(params.id, validated);
+      return { model, message: 'Model updated successfully' };
+    })
+    
+    .delete('/admin/models/:id', async ({ request, params }) => {
+      const authHeader = request.headers.get('authorization');
+      if (!authHeader) throw new UnauthorizedError('Missing authorization');
+      
+      const token = authHeader.replace('Bearer ', '');
+      const payload = await validateUser({ token } as any);
+      
+      if (payload.role !== 'admin' && payload.role !== 'superadmin') {
+        throw new ForbiddenError('Insufficient permissions');
+      }
+      
+      await deleteModel(params.id);
+      return { message: 'Model deleted successfully' };
+    });
+}
+
+export function financeRoutes(app: Elysia) {
+  return app
+    .get('/admin/providers/:id/transactions', async ({ request, params }) => {
+      const authHeader = request.headers.get('authorization');
+      if (!authHeader) throw new UnauthorizedError('Missing authorization');
+      
+      const token = authHeader.replace('Bearer ', '');
+      const payload = await validateUser({ token } as any);
+      
+      if (payload.role !== 'admin' && payload.role !== 'superadmin') {
+        throw new ForbiddenError('Insufficient permissions');
+      }
+      
+      const transactions = await getProviderTransactions(params.id);
+      return { transactions };
+    })
+    
+    .post('/admin/transactions', async ({ request, body }) => {
+      const authHeader = request.headers.get('authorization');
+      if (!authHeader) throw new UnauthorizedError('Missing authorization');
+      
+      const token = authHeader.replace('Bearer ', '');
+      const payload = await validateUser({ token } as any);
+      
+      if (payload.role !== 'admin' && payload.role !== 'superadmin') {
+        throw new ForbiddenError('Insufficient permissions');
+      }
+      
+      const validated = createTransactionSchema.parse(body);
+      const transaction = await createTransaction(validated);
+      return { transaction, message: 'Transaction recorded successfully' };
+    });
+}
+
+export function analyticsRoutes(app: Elysia) {
+  return app
+    .get('/admin/providers/:id/analytics', async ({ request, params }) => {
+      const authHeader = request.headers.get('authorization');
+      if (!authHeader) throw new UnauthorizedError('Missing authorization');
+      
+      const token = authHeader.replace('Bearer ', '');
+      const payload = await validateUser({ token } as any);
+      
+      if (payload.role !== 'admin' && payload.role !== 'superadmin') {
+        throw new ForbiddenError('Insufficient permissions');
+      }
+      
+      const stats = await getProviderStats(params.id);
+      const logs = await getGenerationLogs({ providerId: params.id, limit: 100 });
+      
+      return { stats, recentLogs: logs };
+    })
+    
+    .get('/admin/logs', async ({ request, query }) => {
+      const authHeader = request.headers.get('authorization');
+      if (!authHeader) throw new UnauthorizedError('Missing authorization');
+      
+      const token = authHeader.replace('Bearer ', '');
+      const payload = await validateUser({ token } as any);
+      
+      if (payload.role !== 'admin' && payload.role !== 'superadmin') {
+        throw new ForbiddenError('Insufficient permissions');
+      }
+      
+      const logs = await getGenerationLogs({
+        providerId: query.providerId,
+        userId: query.userId,
+        modelId: query.modelId,
+        status: query.status,
+        limit: query.limit ? Number(query.limit) : 50,
+      });
+      
+      return { logs };
+    });
+}

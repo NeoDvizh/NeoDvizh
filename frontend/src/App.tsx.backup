@@ -1,0 +1,97 @@
+import { Routes, Route, Navigate } from 'react-router-dom'
+import { LoginPage } from './pages/LoginPage'
+import { RegisterPage } from './pages/RegisterPage'
+import { DashboardPage } from './pages/DashboardPage'
+import { CreateVideoPage } from './pages/CreateVideoPage'
+import { VideoDetailPage } from './pages/VideoDetailPage'
+import { ProfilePage } from './pages/ProfilePage'
+import { SettingsPage } from './pages/SettingsPage'
+import { UpscalerPage } from './pages/UpscalerPage'
+import { WatermarkRemoverPage } from './pages/WatermarkRemoverPage'
+import { CreateImagePage } from './pages/CreateImagePage'
+import { ImageDetailPage } from './pages/ImageDetailPage'
+import { AdminProvidersPage } from './pages/admin/AdminProvidersPage'
+import { AdminUsersTokensPage } from './pages/admin/AdminUsersTokensPage'
+import { AdminUsersLogsPage } from './pages/admin/AdminUsersLogsPage'
+import { AdminPromocodesPage } from './pages/admin/AdminPromocodesPage'
+import AdminPricesPage from './pages/admin/AdminPricesPage'
+import AdminPrioritiesPage from './pages/admin/AdminPrioritiesPage'
+import ImagesShowcasePage from "./pages/ImagesShowcasePage"
+import VideosShowcasePage from "./pages/VideosShowcasePage"
+import { LandingPage } from './pages/LandingPage'
+import { DashboardLayout } from './components/layout/DashboardLayout'
+import { Toaster } from './components/ui/Toaster'
+import { useAuthStore } from './stores/auth'
+
+function PrivateRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated } = useAuthStore()
+  return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />
+}
+
+function PublicRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated } = useAuthStore()
+  return !isAuthenticated ? <>{children}</> : <Navigate to="/dashboard" replace />
+}
+
+function App() {
+  return (
+    <>
+      <Routes>
+        {/* Landing page */}
+        <Route path="/" element={<LandingPage />} />
+
+        {/* Public routes */}
+        <Route
+          path="/login"
+          element={
+            <PublicRoute>
+              <LoginPage />
+            </PublicRoute>
+          }
+        />
+        <Route
+          path="/register"
+          element={
+            <PublicRoute>
+              <RegisterPage />
+            </PublicRoute>
+          }
+        />
+
+        {/* Protected routes */}
+        <Route
+          path="/dashboard"
+          element={
+            <PrivateRoute>
+              <DashboardLayout />
+            </PrivateRoute>
+          }
+        >
+          <Route index element={<DashboardPage />} />
+          <Route path="videos" element={<VideosShowcasePage />} />
+          <Route path="videos/create" element={<CreateVideoPage />} />
+          <Route path="videos/:id" element={<VideoDetailPage />} />
+          <Route path="images" element={<ImagesShowcasePage />} />
+          <Route path="images/create" element={<CreateImagePage />} />
+          <Route path="images/:id" element={<ImageDetailPage />} />
+          <Route path="tools/upscaler" element={<UpscalerPage />} />
+          <Route path="tools/watermark" element={<WatermarkRemoverPage />} />
+          <Route path="profile" element={<ProfilePage />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="admin/providers" element={<AdminProvidersPage />} />
+          <Route path="admin/users/tokens" element={<AdminUsersTokensPage />} />
+          <Route path="admin/users/logs" element={<AdminUsersLogsPage />} />
+          <Route path="admin/users/promocodes" element={<AdminPromocodesPage />} />
+          <Route path="admin/prices" element={<AdminPricesPage />} />
+          <Route path="admin/priorities" element={<AdminPrioritiesPage />} />
+        </Route>
+        
+        {/* 404 */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+      <Toaster />
+    </>
+  )
+}
+
+export default App
